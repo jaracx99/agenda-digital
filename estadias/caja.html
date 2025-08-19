@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OdontoMart - Caja</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="caja.css" />
+</head>
+<body>
+  <button class="toggle-sidebar" id="btnAbrir" onclick="toggleSidebar(true)">☰</button>
+
+  <div class="sidebar hidden" id="sidebar">
+    <button class="close-sidebar" id="btnCerrar" onclick="toggleSidebar(false)">✖</button>
+    <h3>Menú</h3>
+    <a href="index.html" onclick="toggleSidebar(false)">Regresar a Agenda</a>
+    <a href="#" onclick="mostrarTickets(); toggleSidebar(false);">Registro de pagos </a>
+    <a href="#" onclick="mostrarFormulario(); toggleSidebar(false);">Caja OdontoMart</a>
+  </div>
+
+  <div class="navbar">
+    <div class="navbar-center">
+      <img src="Image-removebg-preview.png" alt="OdontoMart Logo" />
+    </div>
+  </div>
+
+  <div class="main-content expanded" id="main">
+    <div class="caja-panel" id="panelRegistro">
+      <h2>Caja OdontoMart</h2>
+      <div class="form-group">
+        <label for="nombre">Nombre del Paciente</label>
+        <input type="text" id="nombre"  placeholder="Nombre"/>
+      </div>
+      <div class="form-group">
+        <label for="telefono">Número de WhatsApp</label>
+        <input type="tel" id="telefono" placeholder="52+" />
+      </div>
+      <div class="form-group">
+        <label for="especialidad">Especialidad</label>
+        <input type="text" id="especialidad" value="General" readonly />
+      </div>
+      <div class="form-group">
+        <label for="doctor">Doctor</label>
+        <input type="text" id="doctor" value="Alejandro Martinez" readonly />
+      </div>
+      <div class="form-group">
+        <label for="motivo">Motivo</label>
+        <select id="motivo" multiple>
+            <option value="Primera consulta">Primera consulta</option>
+          <option value="Tratamiento en curso">Tratamiento en curso</option>
+          <option value="Control de Ortodoncia">Control de Ortodoncia</option>
+          <option value="Limpieza">Limpieza</option>
+          <option value="Edoncia">Edoncia</option>
+          <option value="Retiro de puntos">Retiro de puntos</option>
+          <option value="Retiro">Dolor dental</option>
+          <option value="Extracción">Extracción</option>
+          <option value="Brackett despegado">Bracket despegado</option>
+          <option value="Tallado prostetico">Tallado prostetico</option>
+          <option value="Colocacion de poste dental">Colocacion de poste dental</option>
+          <option value="Reconstruccion de postendodoncia">Reconstruccion de postendodoncia</option>
+          <option value="Cirugia de implante dental">Cirugia de implante dental</option>
+          <option value="Revisión de control">Revisión de control</option>
+          <option value="Dolor dental">Cirugia de ingerto de hueso</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="precio">Precio ($)</label>
+        <input type="number" id="precio" placeholder="Ej. 500" step="0.01" min="0" />
+      </div>
+      <div class="botonera">
+        <button id="btn-registrar" class="btn-registrar">Registrar</button>
+        <button class="btn-secundario" onclick="mostrarTickets()">Ver Pagos</button>
+        <button id="btn-whatsapp" class="btn-whatsapp">Enviar a WhatsApp</button>
+      </div>
+    </div>
+
+    <div class="ticket-lista" id="panelTickets" style="display: none;">
+      <h2>Registro de pagos</h2>
+      <div class="busqueda-con-icono">
+        <input type="text" id="busquedaNombre" placeholder="Buscar por nombre..." />
+        <button id="btnBuscar" title="Buscar">
+          <img src="https://img.icons8.com/ios-filled/24/search--v1.png" alt="Buscar" />
+        </button>
+        <button id="btnLimpiar" title="Limpiar búsqueda">
+          <img src="https://img.icons8.com/ios-filled/24/clear-symbol.png" alt="Limpiar" />
+        </button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Paciente</th>
+            <th>Motivo</th>
+            <th>Doctor</th>
+            <th>Especialidad</th>
+            <th>Precio</th>
+            <th>Fecha</th>
+          </tr>
+        </thead>
+        <tbody id="listaTickets"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.3.1/firebase-app.js";
+    import { getFirestore, collection, addDoc, onSnapshot, Timestamp, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.3.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "TU_API_KEY",
+      authDomain: "TU_DOMINIO.firebaseapp.com",
+      projectId: "TU_PROJECT_ID",
+      storageBucket: "TU_BUCKET.appspot.com",
+      messagingSenderId: "TU_ID",
+      appId: "TU_APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    let allTickets = [];
+    const lista = document.getElementById("listaTickets");
+
+    const cargarTickets = () => {
+      onSnapshot(collection(db, "tickets"), (snapshot) => {
+        allTickets = [];
+        snapshot.forEach((doc) => allTickets.push(doc.data()));
+        mostrarTicketsFiltrados(allTickets);
+      });
+    };
+
+    const mostrarTicketsFiltrados = (tickets) => {
+      lista.innerHTML = "";
+      tickets.forEach((data) => {
+        const fecha = data.fecha?.toDate().toLocaleString() ?? "";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${data.nombre}</td>
+          <td>${data.motivo}</td>
+          <td>${data.doctor}</td>
+          <td>${data.especialidad}</td>
+          <td>$${data.precio}</td>
+          <td>${fecha}</td>`;
+        lista.appendChild(tr);
+      });
+    };
+
+    document.getElementById("btnBuscar").addEventListener("click", async () => {
+      const filtro = document.getElementById("busquedaNombre").value.toLowerCase();
+      const q = query(collection(db, "tickets"), where("nombre", ">=", filtro), where("nombre", "<=", filtro + "\uf8ff"));
+      const querySnapshot = await getDocs(q);
+      const resultados = [];
+      querySnapshot.forEach(doc => resultados.push(doc.data()));
+      mostrarTicketsFiltrados(resultados);
+    });
+
+    document.getElementById("btnLimpiar").addEventListener("click", () => {
+      document.getElementById("busquedaNombre").value = "";
+      lista.innerHTML = "";
+    });
+
+    document.getElementById("btn-registrar").addEventListener("click", async () => {
+      const nombre = document.getElementById("nombre").value;
+      const telefono = document.getElementById("telefono").value;
+      const especialidad = document.getElementById("especialidad").value;
+      const doctor = document.getElementById("doctor").value;
+      const precio = document.getElementById("precio").value;
+      const motivos = Array.from(document.getElementById("motivo").selectedOptions).map(opt => opt.value).join(", ");
+      if (!nombre.trim()) return alert("Ingresa el nombre del paciente.");
+      try {
+        await addDoc(collection(db, "tickets"), {
+          nombre, telefono, especialidad, doctor, precio, motivo: motivos, fecha: Timestamp.now()
+        });
+        alert("Ticket registrado exitosamente.");
+      } catch (e) {
+        console.error(e);
+        alert("Error al registrar el ticket.");
+      }
+    });
+
+    document.getElementById("btn-whatsapp").addEventListener("click", () => {
+      const nombre = document.getElementById("nombre").value;
+      const telefono = document.getElementById("telefono").value.replace(/\D/g, '');
+      const doctor = document.getElementById("doctor").value;
+      const especialidad = document.getElementById("especialidad").value;
+      const motivos = Array.from(document.getElementById("motivo").selectedOptions).map(opt => opt.value).join(", ");
+      const precio = document.getElementById("precio").value || "0.00";
+      const fecha = new Date().toLocaleString();
+      if (telefono.length < 10) return alert("Número de WhatsApp inválido.");
+      const mensaje = `Hola, ${nombre}. Este es tu comprobante de pago OdontoMart:%0A%0A*Paciente:* ${nombre}%0A*Doctor:* ${doctor}%0A*Especialidad:* ${especialidad}%0A*Motivo:* ${motivos}%0A*Precio:* $${precio}%0A*Fecha:* ${fecha}%0A%0AGracias por tu visita`;
+      window.open(`https://wa.me/52${telefono}?text=${mensaje}`, "_blank");
+    });
+
+    cargarTickets();
+  </script>
+
+  <script>
+    function toggleSidebar(abrir) {
+      const sidebar = document.getElementById('sidebar');
+      const main = document.getElementById('main');
+      const btnAbrir = document.getElementById('btnAbrir');
+      const btnCerrar = document.getElementById('btnCerrar');
+      if (abrir) {
+        sidebar.classList.remove('hidden');
+        main.classList.remove('expanded');
+        btnAbrir.style.display = 'none';
+        btnCerrar.style.display = 'block';
+      } else {
+        sidebar.classList.add('hidden');
+        main.classList.add('expanded');
+        btnAbrir.style.display = 'block';
+        btnCerrar.style.display = 'none';
+      }
+    }
+
+    function mostrarTickets() {
+      document.getElementById("panelRegistro").style.display = "none";
+      document.getElementById("panelTickets").style.display = "block";
+    }
+
+    function mostrarFormulario() {
+      document.getElementById("panelRegistro").style.display = "block";
+      document.getElementById("panelTickets").style.display = "none";
+    }
+  </script>
+</body>
+</html>

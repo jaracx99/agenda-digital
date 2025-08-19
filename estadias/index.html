@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>OdontoMart - Agenda</title>
+
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.css" rel="stylesheet" />
+
+  <!-- Fuentes -->
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700;800&family=Roboto:wght@400;500;600&display=swap" rel="stylesheet"/>
+</head>
+<body>
+  <header>
+    <div class="navbar">
+      <div class="navbar-center">
+        <img src="Image-removebg-preview.png" alt="OdontoMart Logo" />
+      </div>
+      <a href="caja.html" class="btn-caja">Caja OdontoMart</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="calendar"></div>
+
+    <!-- Modal -->
+    <div id="modalOverlay" class="modal-overlay" style="display:none;">
+      <form class="formulario-cita" id="formularioCita">
+        <span class="cerrar" id="btnCerrar" aria-label="Cerrar">&times;</span>
+        <h3>Registrar / Editar Cita</h3>
+
+        <input type="hidden" id="citaId" />
+
+        <label for="nombre">Nombre</label>
+        <input type="text" id="nombre" required placeholder="Nombre" />
+
+        <label for="apellido">Apellidos</label>
+        <input type="text" id="apellido" required placeholder="Apellidos" />
+
+        <label for="telefono">Teléfono</label>
+        <input type="text" id="telefono" required placeholder="Teléfono" />
+
+        <label for="doctor">Doctor</label>
+        <input type="text" id="doctor" value="Alejandro Martinez" readonly />
+
+        <label for="especialidad">Especialidad</label>
+        <input type="text" id="especialidad" name="especialidad" value="Prostodoncia" readonly />
+
+        <label for="motivo">Motivo</label>
+        <select id="motivo">
+          <option value="Primera consulta">Primera consulta</option>
+          <option value="Tratamiento en curso">Tratamiento en curso</option>
+          <option value="Control de Ortodoncia">Control de Ortodoncia</option>
+          <option value="Limpieza">Limpieza</option>
+          <option value="Endodoncia">Endodoncia</option>
+          <option value="Retiro de puntos">Retiro de puntos</option>
+          <option value="Dolor dental">Dolor dental</option>
+          <option value="Extracción">Extracción</option>
+          <option value="Bracket despegado">Bracket despegado</option>
+          <option value="Tallado protésico">Tallado protésico</option>
+          <option value="Colocación de poste dental">Colocación de poste dental</option>
+          <option value="Reconstrucción post-endodoncia">Reconstrucción post-endodoncia</option>
+          <option value="Cirugía de implante dental">Cirugía de implante dental</option>
+          <option value="Revisión de control">Revisión de control</option>
+          <option value="Cirugía de injerto de hueso">Cirugía de injerto de hueso</option>
+        </select>
+
+        <label for="hora">Hora</label>
+        <input type="time" id="hora" required />
+
+        <div class="acciones">
+          <button type="button" id="btnGuardar">Guardar cita</button>
+          <button type="button" id="btnActualizar" style="display:none; background-color:#0f7bee;">Actualizar cita</button>
+          <button type="button" id="btnEliminar" style="display:none; background-color:#0c5ec6;">Eliminar cita</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.3.1/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot,
+      getDocs, query, where
+    } from "https://www.gstatic.com/firebasejs/10.3.1/firebase-firestore.js";
+
+    // --- Firebase ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyACflsLO7rLyAw6BBE7_pH6-YZaYV-8EoQ",
+      authDomain: "odontomart-1568c.firebaseapp.com",
+      projectId: "odontomart-1568c",
+      storageBucket: "odontomart-1568c.appspot.com",
+      messagingSenderId: "150773569198",
+      appId: "1:150773569198:web:26da1b5643a3d5e0333f3f"
+    };
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // --- Utilidades ---
+    function buildLocalDate(fechaYYYYMMDD, hhmm) {
+      const [y, m, d] = fechaYYYYMMDD.split("-").map(n => parseInt(n, 10));
+      const [hh, mm] = (hhmm || "00:00").split(":").map(n => parseInt(n, 10));
+      return new Date(y, m - 1, d, hh, mm, 0, 0);
+    }
+    const pad = n => String(n).padStart(2, "0");
+
+    // --- DOM ---
+    let calendar;
+    const modal = document.getElementById("modalOverlay");
+    const form = document.getElementById("formularioCita");
+    const btnGuardar = document.getElementById("btnGuardar");
+    const btnActualizar = document.getElementById("btnActualizar");
+    const btnEliminar = document.getElementById("btnEliminar");
+    const btnCerrar = document.getElementById("btnCerrar");
+
+    const inputId = document.getElementById("citaId");
+    const inputNombre = document.getElementById("nombre");
+    const inputApellido = document.getElementById("apellido");
+    const inputTelefono = document.getElementById("telefono");
+    const inputDoctor = document.getElementById("doctor");
+    const inputEspecialidad = document.getElementById("especialidad");
+    const selectMotivo = document.getElementById("motivo");
+    const inputHora = document.getElementById("hora");
+
+    function resetFormulario() {
+      form.reset();
+      inputId.value = "";
+      btnGuardar.style.display = "block";
+      btnActualizar.style.display = "none";
+      btnEliminar.style.display = "none";
+    }
+
+    function abrirModalParaFecha(fechaStr) {
+      form.dataset.start = fechaStr; // "YYYY-MM-DD"
+      resetFormulario();
+      modal.style.display = "flex";
+    }
+
+    function abrirModalParaEvento(event) {
+      const start = event.start; // Date
+      const y = start.getFullYear();
+      const m = pad(start.getMonth() + 1);
+      const d = pad(start.getDate());
+      const hh = pad(start.getHours());
+      const mm = pad(start.getMinutes());
+
+      form.dataset.start = `${y}-${m}-${d}`;
+      inputId.value = event.id;
+      inputNombre.value = event.extendedProps.nombre || "";
+      inputApellido.value = event.extendedProps.apellido || "";
+      inputTelefono.value = event.extendedProps.telefono || "";
+      inputDoctor.value = event.extendedProps.doctor || inputDoctor.value;
+      inputEspecialidad.value = event.extendedProps.especialidad || inputEspecialidad.value;
+      selectMotivo.value = event.extendedProps.motivo || selectMotivo.value;
+      inputHora.value = `${hh}:${mm}`;
+
+      btnGuardar.style.display = "none";
+      btnActualizar.style.display = "block";
+      btnEliminar.style.display = "block";
+      modal.style.display = "flex";
+    }
+
+    btnCerrar.addEventListener("click", () => {
+      modal.style.display = "none";
+      resetFormulario();
+    });
+
+    // --- Guardar (crear) cita ---
+    btnGuardar.addEventListener("click", async () => {
+      const nombre = inputNombre.value.trim();
+      const apellido = inputApellido.value.trim();
+      const telefono = inputTelefono.value.trim();
+      const doctor = inputDoctor.value.trim();
+      const especialidad = inputEspecialidad.value.trim();
+      const motivo = selectMotivo.value;
+      const hora = inputHora.value;          // "HH:mm"
+      const fecha = form.dataset.start;      // "YYYY-MM-DD"
+
+      if (!nombre || !apellido || !telefono || !hora || !fecha) {
+        alert("Completa todos los campos.");
+        return;
+      }
+
+      const startDate = buildLocalDate(fecha, hora);
+      const endDate = buildLocalDate(fecha, hora);
+
+      try {
+        await addDoc(collection(db, "citas"), {
+          nombre, apellido, telefono, doctor, especialidad, motivo,
+          fechaInicioStr: `${fecha}T${hora}:00`,
+          fechaFinStr: `${fecha}T${hora}:00`,
+          inicioMillis: startDate.getTime(),
+          finMillis: endDate.getTime(),
+          estado: "pendiente"
+        });
+        alert(" Cita guardada correctamente.");
+        modal.style.display = "none";
+        resetFormulario();
+      } catch (err) {
+        console.error("Error al guardar cita:", err);
+        alert(" No se pudo guardar la cita. Revisa la consola y tus reglas de Firestore.");
+      }
+    });
+
+    // --- Actualizar cita ---
+    btnActualizar.addEventListener("click", async () => {
+      const id = inputId.value;
+      if (!id) return;
+
+      const nombre = inputNombre.value.trim();
+      const apellido = inputApellido.value.trim();
+      const telefono = inputTelefono.value.trim();
+      const doctor = inputDoctor.value.trim();
+      const especialidad = inputEspecialidad.value.trim();
+      const motivo = selectMotivo.value;
+      const hora = inputHora.value;          // "HH:mm"
+      const fecha = form.dataset.start;      // "YYYY-MM-DD"
+
+      if (!nombre || !apellido || !telefono || !hora || !fecha) {
+        alert("Completa todos los campos.");
+        return;
+      }
+
+      const startDate = buildLocalDate(fecha, hora);
+      const endDate = buildLocalDate(fecha, hora);
+
+      try {
+        await updateDoc(doc(db, "citas", id), {
+          nombre, apellido, telefono, doctor, especialidad, motivo,
+          fechaInicioStr: `${fecha}T${hora}:00`,
+          fechaFinStr: `${fecha}T${hora}:00`,
+          inicioMillis: startDate.getTime(),
+          finMillis: endDate.getTime(),
+          estado: "pendiente"
+        });
+        alert("Cita actualizada.");
+        modal.style.display = "none";
+        resetFormulario();
+      } catch (err) {
+        console.error("Error al actualizar cita:", err);
+        alert(" No se pudo actualizar la cita. Revisa la consola y tus reglas de Firestore.");
+      }
+    });
+
+    // --- Eliminar cita ---
+    btnEliminar.addEventListener("click", async () => {
+      const id = inputId.value;
+      if (!id) return;
+      try {
+        await deleteDoc(doc(db, "citas", id));
+        alert("Cita eliminada.");
+        modal.style.display = "none";
+        resetFormulario();
+      } catch (err) {
+        console.error("Error al eliminar cita:", err);
+        alert("No se pudo eliminar la cita. Revisa la consola y tus reglas de Firestore.");
+      }
+    });
+
+    // --- Limpieza automática de citas vencidas ---
+    async function cleanupExpiredAppointments() {
+      try {
+        const now = Date.now();
+        // Todas las citas cuya hora de inicio ya pasó
+        const q = query(collection(db, "citas"), where("inicioMillis", "<=", now));
+        const snap = await getDocs(q);
+
+        // Elimina una por una (evita borrados en masa por error)
+        for (const d of snap.docs) {
+          try {
+            await deleteDoc(d.ref);
+            // console.log("Cita vencida eliminada:", d.id);
+          } catch (e) {
+            console.error("No se pudo borrar cita vencida:", d.id, e);
+          }
+        }
+      } catch (err) {
+        console.error("Error en cleanupExpiredAppointments:", err);
+      }
+    }
+
+    // Corre al cargar y cada minuto
+    cleanupExpiredAppointments();
+    setInterval(cleanupExpiredAppointments, 60 * 1000);
+
+    // --- Calendar ---
+    document.addEventListener("DOMContentLoaded", () => {
+      const calendarEl = document.getElementById("calendar");
+      calendar = new FullCalendar.Calendar(calendarEl, {
+        initialView: "dayGridMonth",
+        locale: "es",
+        headerToolbar: {
+          left: "prev,next today",
+          center: "title",
+          right: "dayGridMonth,timeGridWeek,timeGridDay"
+        },
+        selectable: true,
+        select: (info) => {
+          abrirModalParaFecha(info.startStr);
+        },
+        eventClick: (info) => {
+          abrirModalParaEvento(info.event);
+        }
+      });
+
+      calendar.render();
+
+      // Stream de citas (solo pinta futuras o presentes)
+      onSnapshot(collection(db, "citas"), (snapshot) => {
+        calendar.removeAllEvents();
+        const now = Date.now();
+
+        snapshot.forEach((docSnap) => {
+          const data = docSnap.data();
+
+          // Usamos millis si existen
+          let startMs = Number(data.inicioMillis);
+          let endMs = Number(data.finMillis);
+
+          // Backward-compat si solo hubiera strings
+          if (!startMs && data.fechaInicioStr) {
+            const [f, h] = data.fechaInicioStr.split("T");
+            startMs = buildLocalDate(f, (h || "00:00").slice(0,5)).getTime();
+          }
+          if (!endMs && data.fechaFinStr) {
+            const [f, h] = data.fechaFinStr.split("T");
+            endMs = buildLocalDate(f, (h || "00:00").slice(0,5)).getTime();
+          }
+
+          if (!startMs || Number.isNaN(startMs)) {
+            console.warn("Documento sin fecha válida:", docSnap.id, data);
+            return;
+          }
+
+          // No mostrar citas vencidas (por si la limpieza aún no corrió)
+          if (startMs <= now) {
+            return;
+          }
+
+          calendar.addEvent({
+            id: docSnap.id,
+            title: `Paciente: ${data.nombre} ${data.apellido} - ${data.motivo}`,
+            start: new Date(startMs),
+            end: endMs ? new Date(endMs) : null,
+            allDay: false,
+            extendedProps: data
+          });
+        });
+      }, (err) => {
+        console.error("Error en onSnapshot:", err);
+        alert(" Error al escuchar cambios de citas. Revisa la consola.");
+      });
+    });
+  </script>
+</body>
+</html>
